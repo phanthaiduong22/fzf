@@ -2,9 +2,26 @@ package fzf
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 )
+
+func TestHistoryCRLF(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history")
+	if err := os.WriteFile(path, []byte("first\r\nsecond\nthird\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHistory(path, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"third", "second", "first"} {
+		if got := h.previous(); got != want {
+			t.Fatalf("previous() = %q, want %q", got, want)
+		}
+	}
+}
 
 func TestHistory(t *testing.T) {
 	maxHistory := 50

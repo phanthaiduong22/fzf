@@ -38,7 +38,8 @@ func NewHistory(path string, maxSize int) (*History, error) {
 		}
 	}
 	// Split lines and limit the maximum number of lines
-	lines := strings.Split(strings.Trim(string(data), "\n"), "\n")
+	content := strings.ReplaceAll(string(data), "\r\n", "\n")
+	lines := strings.Split(strings.Trim(content, "\n"), "\n")
 	if len(lines[len(lines)-1]) > 0 {
 		lines = append(lines, "")
 	}
