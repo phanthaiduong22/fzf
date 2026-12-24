@@ -1,7 +1,7 @@
 name: Verify regression
 on:
   push:
-    branches: [verify/history-crlf]
+    branches: [verify/history-terminal]
 permissions:
   contents: read
 jobs:
@@ -25,20 +25,29 @@ jobs:
           test "$(git rev-parse HEAD)" = "10fc076fcdde4e33e5da173333761dbf6973b68e"
           test "$(git rev-parse HEAD^)" = "9438a918fbdefe05b1ead1fcfe598d906c3011f1"
           test -z "$(gofmt -l src/history.go src/history_test.go)"
-      - name: Reproduce on the original code with the new test
+      - name: Recall a query with Ctrl-P in a terminal
         run: |
-          git restore --source=HEAD^ -- src/history.go
-          if go test -count=1 -v -run '^TestHistoryCRLF$' ./src > "$RUNNER_TEMP/before.log" 2>&1; then
-            cat "$RUNNER_TEMP/before.log"
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/before.log"
-          grep -F -- '--- FAIL: TestHistoryCRLF' "$RUNNER_TEMP/before.log"
-          git restore -- src/history.go
-          git diff --exit-code
-      - name: Verify the fix
-        run: |
-          go test -count=1 -v -run '^TestHistoryCRLF$' ./src
-          go vet ./src
-      - name: Run the suite with the race detector
-        run: go test -race -count=1 ./...
+          set -eu
+          export TERM=xterm-256color
+          for version in before after; do
+            if [ "$version" = before ]; then
+              git restore --source=HEAD^ -- src/history.go
+              printf 'third\r\n' > expected
+            else
+              git restore -- src/history.go
+              printf 'third\n' > expected
+            fi
+            go build -o ./fzf-check .
+            printf 'first\r\nsecond\nthird\r\n' > history.txt
+            tmux new-session -d -s recall -x 100 -y 25 'sh'
+            tmux send-keys -t recall "printf 'third\n' | ./fzf-check --history=history.txt --bind=ctrl-y:print-query > result" Enter
+            sleep 2
+            tmux send-keys -t recall C-p
+            sleep 1
+            tmux capture-pane -pt recall | tail -6
+            tmux send-keys -t recall C-y
+            sleep 1
+            od -An -tx1 result
+            cmp expected result
+            tmux kill-session -t recall
+          done
